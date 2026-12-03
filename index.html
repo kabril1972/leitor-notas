@@ -191,35 +191,36 @@
   }
 
   // 1. LEITURA DE QR CODE PELA CÂMARA
- function iniciarQRCode() {
-  const status = document.getElementById('status');
-  const btnParar = document.getElementById('btnPararQR');
-  const readerEl = document.getElementById('reader');
-  readerEl.style.display = "block";
-  status.innerText = "Abrindo câmera para QR Code...";
-  btnParar.style.display = "flex";
+  function iniciarQRCode() {
+    const status = document.getElementById('status');
+    const btnParar = document.getElementById('btnPararQR');
+    const readerEl = document.getElementById('reader');
+    readerEl.style.display = "block";
+    status.innerText = "Abrindo câmera para QR Code...";
+    btnParar.style.display = "flex";
 
-  html5QrCode = new Html5Qrcode("reader");
-  const config = { fps: 10, qrbox: { width: 250, height: 250 } };
-  const onSucesso = (decodedText) => {
-    pararQRCode();
-    analisarConteudoQR(decodedText);
-  };
+    html5QrCode = new Html5Qrcode("reader");
+    const config = { fps: 10, qrbox: { width: 250, height: 250 } };
+    const onSucesso = (decodedText) => {
+      pararQRCode();
+      analisarConteudoQR(decodedText);
+    };
 
-  html5QrCode.start({ facingMode: "environment" }, config, onSucesso, () => {})
-    .catch(() => {
-      Html5Qrcode.getCameras().then((cameras) => {
-        if (cameras && cameras.length > 0) {
-          return html5QrCode.start(cameras[0].id, config, onSucesso, () => {});
-        }
-        throw new Error("Nenhuma câmera detectada no dispositivo.");
-      }).catch((err) => {
-        status.innerText = "Erro de câmera: " + (err.message || err.name || "desconhecido");
-        btnParar.style.display = "none";
-        readerEl.style.display = "none";
+    html5QrCode.start({ facingMode: "environment" }, config, onSucesso, () => {})
+      .catch(() => {
+        Html5Qrcode.getCameras().then((cameras) => {
+          if (cameras && cameras.length > 0) {
+            return html5QrCode.start(cameras[0].id, config, onSucesso, () => {});
+          }
+          throw new Error("Nenhuma câmera detectada no dispositivo.");
+        }).catch((err) => {
+          status.innerText = "Erro de câmera: " + (err.message || err.name || "desconhecido");
+          btnParar.style.display = "none";
+          readerEl.style.display = "none";
+        });
       });
-    });
-}
+  }
+
   function pararQRCode() {
     if (html5QrCode) {
       html5QrCode.stop().then(() => {
@@ -253,17 +254,17 @@
 
     status.innerHTML = `✅ QR Code lido! Confira a data e digite o <b>Valor Pago</b>.<br><a href="${texto}" target="_blank">Abrir nota na SEFAZ</a>`;
   }
-  
 
-  // 2. LEITURA POR FOTO (1 PASSADA RÁPIDA COM FOCO EM "TOTAL")
+  // 2. LEITURA POR FOTO (QR CODE + OCR COM PRÉ-PROCESSAMENTO)
   async function processarFoto(event) {
     const arquivo = event.target.files[0];
     if (!arquivo) return;
 
     const status = document.getElementById('status');
+    const campoValor = document.getElementById('valorPago');
     status.innerText = "⏳ Lendo nota (mantenha a foto em pé)...";
 
-    // Tenta ler QR Code da imagem primeiro (instantâneo)
+    // 1. Tenta ler QR Code direto da imagem primeiro
     try {
       const qrTemp = new Html5Qrcode("readerArquivo", false);
       const qrResult = await qrTemp.scanFile(arquivo, false);
@@ -272,23 +273,26 @@
       event.target.value = "";
       return;
     } catch (e) {
-      // Segue para OCR
+      // Se não houver QR Code legível na foto, segue para o OCR
     }
 
+    // 2. Pré-processa a imagem e roda o OCR
     try {
       const img = await carregarImagem(arquivo);
       const canvas = criarCanvasRapido(img);
-      const resultado = await Tesseract.recognize(canvas, 'por');
-      const texto = resultado.data.text;
+      const { data: { text } } = await Tesseract.recognize(canvas, 'por');
 
-      if (!extrairDadosDoTexto(texto)) {
-        status.innerText = "⚠️ Não encontrei o valor nítido. Verifique se a foto está em pé ou digite abaixo.";
+      const encontrouAlgo = extrairDadosDoTexto(text);
+      if (!encontrouAlgo) {
+        status.innerText = "⚠️ Não consegui ler data ou valor na foto. Preencha manualmente.";
+        campoValor.focus();
       }
-    } catch (erro) {
-      status.innerText = "Erro ao ler imagem. Digite o valor manualmente.";
+    } catch (err) {
+      status.innerText = "⚠️ Erro ao ler a foto. Preencha o Valor Pago manualmente.";
+      campoValor.focus();
+    } finally {
+      event.target.value = "";
     }
-
-    event.target.value = "";
   }
 
   function carregarImagem(arquivo) {
