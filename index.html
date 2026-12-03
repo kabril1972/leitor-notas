@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Controle de Notas Fiscais</title>
+  <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <style>
+    * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+    body {
+      background-color: #f0f2f5;
+      margin: 0;
+      padding: 16px;
+      color: #1c1e21;
+    }
+    .container {
+      max-width: 480px;
+      margin: 0 auto;
+    }
+    .card {
+      background: #ffffff;
+      border-radius: 12px;
+      padding: 18px;
+      margin-bottom: 16px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+    }
+    h1 {
+      font-size: 1.3rem;
+      margin: 0 0 12px 0;
+      color: #0d6efd;
+      text-align: center;
+    }
+    .resumo-mes {
+      background: linear-gradient(135deg, #0d6efd, #0a58ca);
+      color: white;
+      text-align: center;
+    }
+    .resumo-mes span { font-size: 0.9rem; opacity: 0.9; }
+    .resumo-mes h2 { margin: 6px 0 0 0; font-size: 2rem; }
+
+    .btn-grupo {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .btn-acao {
+      border: none;
+      border-radius: 8px;
+      padding: 12px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 48px;
+      margin: 0;
+      color: white;
+    }
+    .btn-acao:active { opacity: 0.85; }
+    .btn-qr { background-color: #198754; }
+    .btn-foto { background-color: #fd7e14; }
+    .btn-salvar {
+      width: 100%;
+      background-color: #0d6efd;
+      font-size: 1.05rem;
+      margin-top: 8px;
+    }
+    .btn-parar {
+      width: 100%;
+      background-color: #dc3545;
+      margin-top: 8px;
+      display: none;
+    }
+
+    #reader, #readerArquivo {
+      width: 100%;
+      border-radius: 8px;
+      overflow: hidden;
+      margin-bottom: 10px;
+      display: none;
+    }
+    #status {
+      font-size: 0.88rem;
+      color: #555;
+      text-align: center;
+      margin: 8px 0;
+      min-height: 20px;
+    }
+
+    .campo-label {
+      display: block;
+      font-size: 0.85rem;
+      font-weight: 600;
+      margin-bottom: 4px;
+      color: #444;
+    }
+    input[type="date"], input[type="number"] {
+      width: 100%;
+      padding: 10px;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      font-size: 1rem;
+      margin-bottom: 12px;
+    }
+
+    .lista-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .lista-header h3 { margin: 0; font-size: 1.05rem; }
+    .item-nota {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 0;
+      border-bottom: 1px solid #eee;
+    }
+    .item-nota:last-child { border-bottom: none; }
+    .item-data { font-size: 0.9rem; color: #555; }
+    .item-valor { font-weight: 700; font-size: 1.05rem; color: #198754; }
+    .btn-excluir {
+      background: #fee2e2;
+      color: #dc2626;
+      border: none;
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 0.8rem;
+      font-weight: bold;
+      cursor: pointer;
+      margin-left: 10px;
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <div class="card resumo-mes">
+    <span>Total Registrado</span>
+    <h2 id="totalGeral">R$ 0,00</h2>
+  </div>
+
+  <div class="card">
+    <h1>Registrar Nota Fiscal</h1>
+
+    <div class="btn-grupo">
+      <button type="button" class="btn-acao btn-qr" onclick="iniciarQRCode()">📷 Ler QR Code</button>
+      <label class="btn-acao btn-foto">
+        📄 Foto da Nota
+        <input type="file" id="inputFoto" accept="image/*" capture="environment" style="display:none" onchange="processarFoto(event)">
+      </label>
+    </div>
+
+    <div id="reader"></div>
+    <div id="readerArquivo"></div>
+    <button type="button" id="btnPararQR" class="btn-acao btn-parar" onclick="pararQRCode()">Fechar Câmara</button>
+    <div id="status">Escolha uma opção acima ou preencha manualmente.</div>
+
+    <label class="campo-label" for="dataCompra">Data da Compra</label>
+    <input type="date" id="dataCompra">
+
+    <label class="campo-label" for="valorPago">Valor Pago (R$)</label>
+    <input type="number" id="valorPago" step="0.01" placeholder="Ex: 57.88">
+
+    <button type="button" class="btn-acao btn-salvar" onclick="salvarRegistro()">Guardar Nota</button>
+  </div>
+
+  <div class="card">
+    <div class="lista-header">
+      <h3>Histórico de Compras</h3>
+    </div>
+    <div id="listaNotas"></div>
+  </div>
+</div>
+
+<script>
+  let html5QrCode = null;
+  let registros = JSON.parse(localStorage.getItem('minhas_notas_v1')) || [];
+
+  function definirDataHoje() {
+    const hoje = new Date();
+    const ano = hoje.getFullYear();
+    const mes = String(hoje.getMonth() + 1).padStart(2, '0');
+    const dia = String(hoje.getDate()).padStart(2, '0');
+    document.getElementById('dataCompra').value = `${ano}-${mes}-${dia}`;
+  }
+
+  // 1. LEITURA DE QR CODE PELA CÂMARA
+  function iniciarQRCode() {
+    const status = document.getElementById('status');
+    const btnParar = document.getElementById('btnPararQR');
+    const readerEl = document.getElementById('reader');
+    readerEl.style.display = "block";
+    status.innerText = "Abrindo câmera para QR Code...";
+    btnParar.style.display = "flex";
+
+    html5QrCode = new Html5Qrcode("reader");
+    html5QrCode.start(
+      { facingMode: "environment" },
+      { fps: 10, qrbox: { width: 250, height: 250 } },
+      (decodedText) => {
+        pararQRCode();
+        analisarConteudoQR(decodedText);
+      },
+      () => {}
+    ).catch(() => {
+      status.innerText = "Erro ao abrir câmera (verifique se está em HTTPS).";
+      btnParar.style.display = "none";
+      readerEl.style.display = "none";
+    });
+  }
+
+  function pararQRCode() {
+    if (html5QrCode) {
+      html5QrCode.stop().then(() => {
+        html5QrCode.clear();
+        document.getElementById('btnPararQR').style.display = "none";
+        document.getElementById('reader').style.display = "none";
+      }).catch(() => {});
+    }
+  }
+
+  function analisarConteudoQR(texto) {
+    const status = document.getElementById('status');
+    const matchChave = texto.match(/\d{44}/);
+    if (matchChave) {
+      const chave = matchChave[0];
+      const ano = "20" + chave.substring(2, 4);
+      const mes = chave.substring(4, 6);
+      const diaAtual = document.getElementById('dataCompra').value.split('-')[2] || "01";
+      document.getElementById('dataCompra').value = `${ano}-${mes}-${diaAtual}`;
+      status.innerHTML = `✅ QR Code lido! Confira o dia e digite o <b>Valor Pago</b>.<br><a href="${texto}" target="_blank">Abrir nota na SEFAZ</a>`;
+    } else {
+      status.innerText = "✅ QR Code lido! Confira a data e informe o valor.";
+    }
+  }
+
+  // 2. LEITURA POR FOTO (1 PASSADA RÁPIDA COM FOCO EM "TOTAL")
+  async function processarFoto(event) {
+    const arquivo = event.target.files[0];
+    if (!arquivo) return;
+
+    const status = document.getElementById('status');
+    status.innerText = "⏳ Lendo nota (mantenha a foto em pé)...";
+
+    // Tenta ler QR Code da imagem primeiro (instantâneo)
+    try {
+      const qrTemp = new Html5Qrcode("readerArquivo", false);
+      const qrResult = await qrTemp.scanFile(arquivo, false);
+      await qrTemp.clear();
+      analisarConteudoQR(qrResult);
+      event.target.value = "";
+      return;
+    } catch (e) {
+      // Segue para OCR
+    }
+
+    try {
+      const img = await carregarImagem(arquivo);
+      const canvas = criarCanvasRapido(img);
+      const resultado = await Tesseract.recognize(canvas, 'por');
+      const texto = resultado.data.text;
+
+      if (!extrairDadosDoTexto(texto)) {
+        status.innerText = "⚠️ Não encontrei o valor nítido. Verifique se a foto está em pé ou digite abaixo.";
+      }
+    } catch (erro) {
+      status.innerText = "Erro ao ler imagem. Digite o valor manualmente.";
+    }
+
+    event.target.value = "";
+  }
+
+  function carregarImagem(arquivo) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = reject;
+        img.src = reader.result;
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(arquivo);
+    });
+  }
+
+  function criarCanvasRapido(img) {
+    const maxLado = 1100;
+    const escala = Math.min(1, maxLado / Math.max(img.width, img.height));
+    const w = Math.round(img.width * escala);
+    const h = Math.round(img.height * escala);
+
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+
+    const ctx = canvas.getContext('2d');
+    ctx.filter = "contrast(150%) grayscale(100%)";
+    ctx.drawImage(img, 0, 0, w, h);
+    return canvas;
+  }
+
+  function extrairDadosDoTexto(texto) {
+    const status = document.getElementById('status');
+    let achouData = false;
+    let achouValor = false;
+
+    // 1. Procura data DD/MM/AAAA ou DD/MM/AA
+    const matchData = texto.match(/\b(\d{2})\/(\d{2})\/(\d{2}|\d{4})\b/);
+    if (matchData) {
+      const [_, dia, mes, anoRaw] = matchData;
+      const ano = anoRaw.length === 2 ? `20${anoRaw}` : anoRaw;
+      const diaNum = parseInt(dia, 10);
+      const mesNum = parseInt(mes, 10);
+      if (diaNum >= 1 && diaNum <= 31 && mesNum >= 1 && mesNum <= 12) {
+        document.getElementById('dataCompra').value = `${ano}-${mes}-${dia}`;
+        achouData = true;
+      }
+    }
+
+    // 2. Procura primeiro o valor logo após "TOTAL" ou "PAGO"
+    const matchTotal = texto.match(/(?:VALOR\s*TOTAL|TOTAL\s*R\$|TOTAL|PAGO)[^\d\n]{0,25}(\d{1,3}(?:\.\d{3})*,\d{2})/i);
+    if (matchTotal) {
+      const val = parseFloat(matchTotal[1].replace(/\./g, '').replace(',', '.'));
+      if (!isNaN(val) && val > 0) {
+        document.getElementById('valorPago').value = val.toFixed(2);
+        achouValor = true;
+      }
+    }
+
+    // 3. Se não achou pela palavra "Total", pega os valores com vírgula da nota
+    if (!achouValor) {
+      const matchesValores = texto.match(/\b\d{1,3}(?:\.\d{3})*,\d{2}\b/g);
+      if (matchesValores && matchesValores.length > 0) {
+        const numeros = matchesValores
+          .map(v => parseFloat(v.replace(/\./g, '').replace(',', '.')))
+          .filter(n => !isNaN(n) && n > 0);
+        if (numeros.length > 0) {
+          document.getElementById('valorPago').value = Math.max(...numeros).toFixed(2);
+          achouValor = true;
+        }
+      }
+    }
+
+    if (achouData && achouValor) {
+      status.innerText = "✅ Data e valor extraídos! Confira antes de guardar.";
+      return true;
+    }
+    if (achouData || achouValor) {
+      status.innerText = "⚠️ Confira os campos abaixo antes de guardar.";
+      return true;
+    }
+    return false;
+  }
+
+  // 3. GUARDAR E LISTAR
+  function salvarRegistro() {
+    const data = document.getElementById('dataCompra').value;
+    const valor = parseFloat(document.getElementById('valorPago').value);
+
+    if (!data || isNaN(valor) || valor <= 0) {
+      alert("Por favor, preencha uma data válida e um valor maior que zero.");
+      return;
+    }
+
+    registros.unshift({
+      id: Date.now(),
+      data: data,
+      valor: valor
+    });
+
+    localStorage.setItem('minhas_notas_v1', JSON.stringify(registros));
+    document.getElementById('valorPago').value = "";
+    document.getElementById('status').innerText = "✅ Nota guardada com sucesso!";
+    renderizarLista();
+  }
+
+  function excluirRegistro(id) {
+    if (confirm("Deseja apagar este registro?")) {
+      registros = registros.filter(item => item.id !== id);
+      localStorage.setItem('minhas_notas_v1', JSON.stringify(registros));
+      renderizarLista();
+    }
+  }
+
+  function formatarDataBR(dataISO) {
+    const [ano, mes, dia] = dataISO.split('-');
+    return `${dia}/${mes}/${ano}`;
+  }
+
+  function formatarMoeda(valor) {
+    return valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  }
+
+  function renderizarLista() {
+    const container = document.getElementById('listaNotas');
+    const totalEl = document.getElementById('totalGeral');
+
+    const total = registros.reduce((soma, item) => soma + item.valor, 0);
+    totalEl.innerText = formatarMoeda(total);
+
+    if (registros.length === 0) {
+      container.innerHTML = '<p style="color:#777; text-align:center;">Nenhuma nota registrada ainda.</p>';
+      return;
+    }
+
+    container.innerHTML = registros.map(item => `
+      <div class="item-nota">
+        <span class="item-data">📅 ${formatarDataBR(item.data)}</span>
+        <div>
+          <span class="item-valor">${formatarMoeda(item.valor)}</span>
+          <button class="btn-excluir" onclick="excluirRegistro(${item.id})">X</button>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  definirDataHoje();
+  renderizarLista();
+</script>
+
+</body>
+</html>
