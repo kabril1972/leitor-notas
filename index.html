@@ -191,30 +191,35 @@
   }
 
   // 1. LEITURA DE QR CODE PELA CÂMARA
-  function iniciarQRCode() {
-    const status = document.getElementById('status');
-    const btnParar = document.getElementById('btnPararQR');
-    const readerEl = document.getElementById('reader');
-    readerEl.style.display = "block";
-    status.innerText = "Abrindo câmera para QR Code...";
-    btnParar.style.display = "flex";
+ function iniciarQRCode() {
+  const status = document.getElementById('status');
+  const btnParar = document.getElementById('btnPararQR');
+  const readerEl = document.getElementById('reader');
+  readerEl.style.display = "block";
+  status.innerText = "Abrindo câmera para QR Code...";
+  btnParar.style.display = "flex";
 
-    html5QrCode = new Html5Qrcode("reader");
-    html5QrCode.start(
-      { facingMode: "environment" },
-      { fps: 10, qrbox: { width: 250, height: 250 } },
-      (decodedText) => {
-        pararQRCode();
-        analisarConteudoQR(decodedText);
-      },
-      () => {}
-    ).catch(() => {
-      status.innerText = "Erro ao abrir câmera (verifique se está em HTTPS).";
-      btnParar.style.display = "none";
-      readerEl.style.display = "none";
+  html5QrCode = new Html5Qrcode("reader");
+  const config = { fps: 10, qrbox: { width: 250, height: 250 } };
+  const onSucesso = (decodedText) => {
+    pararQRCode();
+    analisarConteudoQR(decodedText);
+  };
+
+  html5QrCode.start({ facingMode: "environment" }, config, onSucesso, () => {})
+    .catch(() => {
+      Html5Qrcode.getCameras().then((cameras) => {
+        if (cameras && cameras.length > 0) {
+          return html5QrCode.start(cameras[0].id, config, onSucesso, () => {});
+        }
+        throw new Error("Nenhuma câmera detectada no dispositivo.");
+      }).catch((err) => {
+        status.innerText = "Erro de câmera: " + (err.message || err.name || "desconhecido");
+        btnParar.style.display = "none";
+        readerEl.style.display = "none";
+      });
     });
-  }
-
+}
   function pararQRCode() {
     if (html5QrCode) {
       html5QrCode.stop().then(() => {
