@@ -239,11 +239,21 @@
       const mes = chave.substring(4, 6);
       const diaAtual = document.getElementById('dataCompra').value.split('-')[2] || "01";
       document.getElementById('dataCompra').value = `${ano}-${mes}-${diaAtual}`;
-      status.innerHTML = `✅ QR Code lido! Confira o dia e digite o <b>Valor Pago</b>.<br><a href="${texto}" target="_blank">Abrir nota na SEFAZ</a>`;
-    } else {
-      status.innerText = "✅ QR Code lido! Confira a data e informe o valor.";
     }
+
+    const matchValorUrl = texto.match(/(?:vNF|vTotal|total|valor)[=:](\d+(?:[.,]\d{1,2})?)/i);
+    if (matchValorUrl) {
+      const valorLimpo = parseFloat(matchValorUrl[1].replace(',', '.'));
+      if (!isNaN(valorLimpo) && valorLimpo > 0) {
+        document.getElementById('valorPago').value = valorLimpo.toFixed(2);
+        status.innerHTML = `✅ QR Code lido com valor! Confira antes de guardar.<br><a href="${texto}" target="_blank">Abrir nota na SEFAZ</a>`;
+        return;
+      }
+    }
+
+    status.innerHTML = `✅ QR Code lido! Confira a data e digite o <b>Valor Pago</b>.<br><a href="${texto}" target="_blank">Abrir nota na SEFAZ</a>`;
   }
+  
 
   // 2. LEITURA POR FOTO (1 PASSADA RÁPIDA COM FOCO EM "TOTAL")
   async function processarFoto(event) {
